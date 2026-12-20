@@ -1,4 +1,4 @@
--- Run once in the Supabase SQL editor. Read by .github/workflows/supabase-keepalive.yml.
+-- Run once in the Supabase SQL editor. Read by api/keepalive.ts (Vercel Cron).
 create table if not exists public.keepalive (id int primary key);
 
 insert into public.keepalive (id) values (1) on conflict (id) do nothing;
