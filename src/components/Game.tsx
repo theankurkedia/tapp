@@ -1,5 +1,6 @@
 import React from 'react';
-import { SocketContext } from '../context';
+import { RealtimeContext } from '../context';
+import { MessageType } from '../realtime';
 import { GameDataType } from '../types';
 import { COLORS } from '../constants';
 import Result from './Result';
@@ -12,7 +13,7 @@ function Game({
   gameData: GameDataType;
   resetGameData: () => void;
 }) {
-  const socket = React.useContext(SocketContext);
+  const realtime = React.useContext(RealtimeContext);
   const [score, setScore] = React.useState(50);
   const [winner, setWinner] = React.useState<'opponent' | 'local' | null>();
 
@@ -28,24 +29,16 @@ function Game({
 
   const tickLocal = () => {
     if (score < 98) {
-      socket?.emit('updateScore', {}, (error: Error) => {
-        if (error) {
-          console.log(error);
-        }
-      });
+      realtime.send('scoreUpdated');
       setScore((prevScore) => prevScore + 2);
     } else {
-      socket?.emit('gameOver', {}, (error: Error) => {
-        if (error) {
-          console.log(error);
-        }
-      });
+      realtime.send('announceWinner');
       setWinner('local');
     }
   };
 
   React.useEffect(() => {
-    socket?.on('message', ({ type }: { type: string }) => {
+    const messageListener = ({ type }: { type: MessageType }) => {
       switch (type) {
         case 'scoreUpdated':
           tickOpponent();
@@ -59,8 +52,12 @@ function Game({
         default:
           break;
       }
-    });
-  }, [socket, tickOpponent, reset]);
+    };
+    realtime.on('message', messageListener);
+    return () => {
+      realtime.off('message', messageListener);
+    };
+  }, [realtime, tickOpponent, reset]);
 
   return (
     <div className='game'>

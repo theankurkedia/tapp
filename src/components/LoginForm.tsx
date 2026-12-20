@@ -1,5 +1,5 @@
 import React from 'react';
-import { SocketContext } from '../context';
+import { RealtimeContext } from '../context';
 import { saveUser } from '../utils';
 import InputField from './InputField';
 
@@ -17,8 +17,10 @@ function LoginForm({
   setUser: (val: string) => void;
 }) {
   const inputRef = React.useRef<HTMLInputElement | null>(null);
-  const socket = React.useContext(SocketContext);
+  const isMountedRef = React.useRef(false);
+  const realtime = React.useContext(RealtimeContext);
   const [joiningInProgress, setJoiningInProgress] = React.useState(false);
+  const [joinError, setJoinError] = React.useState('');
 
   React.useEffect(() => {
     if (inputRef && inputRef.current) {
@@ -26,23 +28,31 @@ function LoginForm({
     }
   }, []);
 
-  const loginUser = () => {
-    if (user && room) {
-      setJoiningInProgress(true);
-      socket?.emit(
-        'login',
-        { name: user, room },
-        ({ error, success }: { error: Error; success: string }) => {
-          setJoiningInProgress(false);
-          if (error) {
-            console.log(error);
-          } else if (success) {
-            setLoggedIn(true);
-            saveUser(user);
-          }
-        }
-      );
+  React.useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  const loginUser = async () => {
+    if (!user || !room) return;
+    setJoinError('');
+    setJoiningInProgress(true);
+    let error: string | undefined;
+    try {
+      ({ error } = await realtime.joinRoom(user, room));
+    } catch (err) {
+      error = err instanceof Error ? err.message : 'Could not join room';
+    } finally {
+      if (isMountedRef.current) setJoiningInProgress(false);
     }
+    if (error) {
+      if (isMountedRef.current) setJoinError(error);
+      return;
+    }
+    setLoggedIn(true);
+    saveUser(user);
   };
 
   const isButtonDisabled = !user || !room;
@@ -62,6 +72,7 @@ function LoginForm({
       >
         Join
       </button>
+      {joinError && <div className='login-error'>{joinError}</div>}
     </div>
   );
 }

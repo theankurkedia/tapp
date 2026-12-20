@@ -1,5 +1,5 @@
 import React from 'react';
-import { SocketContext } from '../context';
+import { RealtimeContext } from '../context';
 import { GameDataType, UserType } from '../types';
 import { getUser } from '../utils';
 import Footer from './Footer';
@@ -22,7 +22,7 @@ function DetailsOverlay({
   loggedIn: boolean;
   setLoggedIn: (val: boolean) => void;
 }) {
-  const socket = React.useContext(SocketContext);
+  const realtime = React.useContext(RealtimeContext);
   const [localUser, setLocalUser] = React.useState(getUser());
   const [opponentUser, setOpponentUser] = React.useState<string>();
   const [room, setRoom] = React.useState<string>(
@@ -47,11 +47,11 @@ function DetailsOverlay({
   );
 
   React.useEffect(() => {
-    socket?.on('startGame', gameListener);
+    realtime.on('startGame', gameListener);
     return () => {
-      socket?.off('startGame', gameListener);
+      realtime.off('startGame', gameListener);
     };
-  }, [socket, gameListener]);
+  }, [realtime, gameListener]);
 
   return (
     <div
