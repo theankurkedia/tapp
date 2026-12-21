@@ -1,1 +1,1 @@
-export { default as SocketContext } from './socketContext';
+export { default as RealtimeContext } from './realtimeContext';

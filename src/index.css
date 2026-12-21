@@ -114,6 +114,15 @@ code {
   cursor: not-allowed;
 }
 
+.login-error {
+  margin: 0 16px;
+  align-self: stretch;
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .button-ripple {
   position: relative;
   overflow: hidden;

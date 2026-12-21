@@ -1,5 +1,5 @@
 import React from 'react';
-import { SocketContext } from '../context';
+import { RealtimeContext } from '../context';
 import { COLORS } from '../constants';
 
 function Result({
@@ -9,7 +9,7 @@ function Result({
   winner: 'opponent' | 'local';
   reset: () => void;
 }) {
-  const socket = React.useContext(SocketContext);
+  const realtime = React.useContext(RealtimeContext);
   return (
     <div
       className='result-wrapper'
@@ -22,11 +22,7 @@ function Result({
       }!`}</h6>
       <button
         onClick={() => {
-          socket?.emit('reset', {}, (error: Error) => {
-            if (error) {
-              console.log(error);
-            }
-          });
+          realtime.send('resetGame');
           reset();
         }}
         className='play-again button-ripple'
