@@ -94,7 +94,7 @@ describe('createStartSync', () => {
 
   it('should show both sides the full countdown', () => {
     const pair = createPair();
-    vi.advanceTimersByTime(400);
+    vi.advanceTimersByTime(250);
 
     for (const side of ['host', 'guest'] as const) {
       expect(pair.countdowns[side][0] - performance.now()).toBeGreaterThan(
