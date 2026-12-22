@@ -25,13 +25,16 @@ function DetailsOverlay({
   const screenRef = React.useRef<HTMLElement>(null);
   const [localUser, setLocalUser] = React.useState(getUser);
   const [opponentUser, setOpponentUser] = React.useState<string>();
-  const [startsAt, setStartsAt] = React.useState(0);
+  const [startsAt, setStartsAt] = React.useState<number>();
   const [room, setRoom] = React.useState(getInitialRoom);
 
   React.useEffect(() => {
     const getOpponent = (users: MatchPayload['users']) =>
       users.find((usr) => usr.name !== localUser)?.name || 'Opponent';
 
+    const showOpponent = (data: MatchPayload) => {
+      setOpponentUser(getOpponent(data.users));
+    };
     const showCountdown = (data: MatchPayload & { startsAt: number }) => {
       setGameData({});
       setStartsAt(data.startsAt);
@@ -39,6 +42,10 @@ function DetailsOverlay({
     };
     const showWaiting = () => {
       setGameData({});
+      setStartsAt(undefined);
+    };
+    const showEmptyRoom = () => {
+      showWaiting();
       setOpponentUser(undefined);
     };
     const showGame = (data: MatchPayload) => {
@@ -49,24 +56,30 @@ function DetailsOverlay({
       });
     };
 
+    realtime.on('opponentJoined', showOpponent);
+    realtime.on('opponentLeft', showEmptyRoom);
     realtime.on('countdownStarted', showCountdown);
     realtime.on('countdownCancelled', showWaiting);
     realtime.on('gameStarted', showGame);
     return () => {
+      realtime.off('opponentJoined', showOpponent);
+      realtime.off('opponentLeft', showEmptyRoom);
       realtime.off('countdownStarted', showCountdown);
       realtime.off('countdownCancelled', showWaiting);
       realtime.off('gameStarted', showGame);
     };
   }, [realtime, localUser, setGameData]);
 
-  // Only on logout: 'countdownStarted' can fire just before loggedIn becomes true.
+  // Only on logout: 'opponentJoined' can fire just before loggedIn becomes true.
   React.useEffect(() => {
-    if (!loggedIn) setOpponentUser(undefined);
+    if (loggedIn) return;
+    setOpponentUser(undefined);
+    setStartsAt(undefined);
   }, [loggedIn]);
 
   React.useLayoutEffect(() => {
     if (screenRef.current) screenRef.current.scrollTop = 0;
-  }, [loggedIn, opponentUser]);
+  }, [loggedIn, startsAt]);
 
   if (!isOverlayVisible) return null;
 

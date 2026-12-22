@@ -1,6 +1,7 @@
 export const COUNTDOWN_MS = 5000;
 
 const SAMPLES = 5;
+const SAMPLE_GAP_MS = 20;
 const REPLY_TIMEOUT_MS = 1000;
 const ARM_BEFORE_START_MS = 1500;
 const MAX_LATE_START_MS = 100;
@@ -61,13 +62,15 @@ export function createStartSync({
     clearTimeout(startTimer);
   };
 
-  const sendPing = () => {
-    clearTimeout(retryTimer);
+  const sendPings = (remaining = SAMPLES) => {
     if (!isVisible()) return;
     lastPingId += 1;
     pingsSentAt.set(lastPingId, now());
     send({ step: 'ping', id: lastPingId });
-    retryTimer = setTimeout(sendPing, REPLY_TIMEOUT_MS);
+    retryTimer =
+      remaining > 1
+        ? setTimeout(() => sendPings(remaining - 1), SAMPLE_GAP_MS)
+        : setTimeout(sendPings, REPLY_TIMEOUT_MS);
   };
 
   const negotiate = () => {
@@ -75,7 +78,7 @@ export function createStartSync({
     round = null;
     samples = [];
     pingsSentAt.clear();
-    if (!isHost) sendPing();
+    if (!isHost) sendPings();
   };
 
   const cancel = () => {
@@ -143,6 +146,7 @@ export function createStartSync({
       // The peer has just begun negotiating, so any round it was part of is over.
       case 'hello':
         if (round) cancel();
+        else negotiate();
         break;
       case 'ping':
         if (isHost && isVisible()) {
@@ -158,9 +162,10 @@ export function createStartSync({
           roundTrip,
           hostOffset: message.hostTime - (sentAt + roundTrip / 2),
         });
-        clearTimeout(retryTimer);
-        if (samples.length < SAMPLES) sendPing();
-        else propose();
+        if (samples.length === SAMPLES) {
+          clearTimeout(retryTimer);
+          propose();
+        }
         break;
       }
       case 'propose': {
@@ -196,6 +201,7 @@ export function createStartSync({
       if (round) abort();
       else clearTimers();
     } else if (!round) {
+      if (isHost) send({ step: 'hello' });
       negotiate();
     }
   };

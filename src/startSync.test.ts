@@ -75,6 +75,14 @@ describe('createStartSync', () => {
     }
   );
 
+  it('should begin the countdown within three round trips', () => {
+    const pair = createPair({ toHost: 100, toGuest: 100 });
+    vi.advanceTimersByTime(620);
+
+    expect(pair.countdowns.host).toHaveLength(1);
+    expect(pair.countdowns.guest).toHaveLength(1);
+  });
+
   it('should be off by at most half the difference when delays are uneven', () => {
     const pair = createPair({ toHost: 20, toGuest: 120 });
     vi.advanceTimersByTime(12_000);

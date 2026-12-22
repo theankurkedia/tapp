@@ -10,6 +10,8 @@ export type MessageType = 'scoreUpdated' | 'announceWinner' | 'resetGame';
 export type MatchPayload = { users: Array<UserType>; room: string };
 
 type RealtimeEvents = {
+  opponentJoined: MatchPayload;
+  opponentLeft: null;
   // startsAt is on this device's performance.now() clock.
   countdownStarted: MatchPayload & { startsAt: number };
   countdownCancelled: null;
@@ -39,6 +41,8 @@ let pendingSend: Promise<void> = Promise.resolve();
 let leaving: Promise<void> = Promise.resolve();
 
 const listeners: { [E in keyof RealtimeEvents]: Set<Listener<E>> } = {
+  opponentJoined: new Set(),
+  opponentLeft: new Set(),
   countdownStarted: new Set(),
   countdownCancelled: new Set(),
   gameStarted: new Set(),
@@ -205,6 +209,7 @@ async function joinRoom(name: string, room: string): Promise<JoinResult> {
         onCancel: () => emit('countdownCancelled', null),
       });
       match = { id, players, sync };
+      emit('opponentJoined', payload);
     };
 
     const updateMatch = (players: Player[]) => {
@@ -219,7 +224,7 @@ async function joinRoom(name: string, room: string): Promise<JoinResult> {
         // only just begun does not, as the peer may never have started.
         if (!match.sync.isUnderway()) {
           endMatch();
-          emit('countdownCancelled', null);
+          emit('opponentLeft', null);
         }
       }
       const pairing = players.slice(0, MAX_PLAYERS);

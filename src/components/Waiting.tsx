@@ -21,8 +21,8 @@ function RoomActions({ room }: { room: string }) {
   const shareRoom = async () => {
     try {
       await navigator.share({
-        title: 'Tapp',
-        text: `Join me on Tapp — room ${room}`,
+        // No separate text: some share targets merge it with the link, which breaks the link.
+        title: `Join me on Tapp — room ${room}`,
         url: getShareUrl(room),
       });
     } catch (err) {
@@ -68,7 +68,15 @@ function RoomActions({ room }: { room: string }) {
   );
 }
 
-function Lobby({ room, localUser }: { room: string; localUser: string }) {
+function Lobby({
+  room,
+  localUser,
+  opponentUser,
+}: {
+  room: string;
+  localUser: string;
+  opponentUser?: string;
+}) {
   return (
     <>
       <section className='field half half-empty'>
@@ -81,10 +89,16 @@ function Lobby({ room, localUser }: { room: string; localUser: string }) {
             </p>
             <p className='room-status'>
               <Loader size={16} className='spin' />
-              Waiting for your opponent…
+              <span aria-live='polite'>
+                {opponentUser
+                  ? `${opponentUser} is here. Getting ready…`
+                  : 'Waiting for your opponent…'}
+              </span>
             </p>
           </div>
-          <p className='label half-label'>{`Opponent's half · Empty`}</p>
+          <p className='label half-label'>
+            {`Opponent's half · ${opponentUser ? 'Taken' : 'Empty'}`}
+          </p>
         </div>
       </section>
       <section className='field field-local half'>
@@ -100,13 +114,24 @@ function Lobby({ room, localUser }: { room: string; localUser: string }) {
             </li>
             <li className='row'>
               <span className='label'>Opponent</span>
-              <span className='player roster-empty'>
-                <span className='dot dot-empty' />
-                Not joined yet
-              </span>
+              {opponentUser ? (
+                <span className='player'>
+                  <span className='dot dot-opponent' />
+                  <span className='player-name'>{opponentUser}</span>
+                </span>
+              ) : (
+                <span className='player roster-empty'>
+                  <span className='dot dot-empty' />
+                  Not joined yet
+                </span>
+              )}
             </li>
           </ul>
-          <p className='note'>The 5-second countdown starts when they join.</p>
+          <p className='note'>
+            {opponentUser
+              ? 'The countdown starts once you both have Tapp open.'
+              : 'The 5-second countdown starts when they join.'}
+          </p>
           <RoomActions room={room} />
         </div>
       </section>
@@ -186,12 +211,12 @@ function Waiting({
   room: string;
   localUser?: string;
   opponentUser?: string;
-  startsAt: number;
+  startsAt?: number;
 }) {
   const [secondsLeft, setSecondsLeft] = React.useState(COUNTDOWN_SECONDS);
 
   React.useLayoutEffect(() => {
-    if (!opponentUser) return;
+    if (startsAt === undefined) return;
     let timeout: ReturnType<typeof setTimeout>;
     const tick = () => {
       const remaining = startsAt - performance.now();
@@ -203,14 +228,16 @@ function Waiting({
     };
     tick();
     return () => clearTimeout(timeout);
-  }, [opponentUser, startsAt]);
+  }, [startsAt]);
+
+  const isCountingDown = opponentUser && startsAt !== undefined;
 
   return (
     <>
       <p className='sr-only' aria-live='polite'>
-        {opponentUser ? `Starts in ${secondsLeft}` : ''}
+        {isCountingDown ? `Starts in ${secondsLeft}` : ''}
       </p>
-      {opponentUser ? (
+      {isCountingDown ? (
         <Countdown
           room={room}
           localUser={localUser}
@@ -218,7 +245,7 @@ function Waiting({
           secondsLeft={secondsLeft}
         />
       ) : (
-        <Lobby room={room} localUser={localUser} />
+        <Lobby room={room} localUser={localUser} opponentUser={opponentUser} />
       )}
     </>
   );

@@ -5,6 +5,8 @@ type Callback = (payload: unknown) => void;
 
 const { realtime, emit } = vi.hoisted(() => {
   const listeners: Record<string, Set<(payload: unknown) => void>> = {
+    opponentJoined: new Set(),
+    opponentLeft: new Set(),
     countdownStarted: new Set(),
     countdownCancelled: new Set(),
     gameStarted: new Set(),
@@ -187,9 +189,10 @@ describe('Waiting', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Share code' }));
     });
 
-    expect(share).toHaveBeenCalledWith(
-      expect.objectContaining({ url: `${window.location.origin}/?room=4821` })
-    );
+    expect(share).toHaveBeenCalledWith({
+      title: 'Join me on Tapp — room 4821',
+      url: `${window.location.origin}/?room=4821`,
+    });
   });
 
   it('should count down but only start when both players are confirmed ready', async () => {
@@ -234,7 +237,24 @@ describe('Restarting', () => {
     startCountdown();
     act(() => emit('countdownCancelled', null));
 
+    expect(
+      screen.getByText('Maya is here. Getting ready…')
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Starts in 5')).toBeNull();
+  });
+
+  it('should show the opponent before the countdown and clear them when they leave', async () => {
+    render(<App />);
+    await join();
+    act(() => emit('opponentJoined', match));
+    expect(
+      screen.getByText('Maya is here. Getting ready…')
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Not joined yet')).toBeNull();
+
+    act(() => emit('opponentLeft', null));
     expect(screen.getByText('Waiting for your opponent…')).toBeInTheDocument();
+    expect(screen.getByText('Not joined yet')).toBeInTheDocument();
   });
 
   it('should reset the score to 50 when a new countdown starts mid-game', async () => {

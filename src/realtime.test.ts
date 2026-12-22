@@ -41,13 +41,19 @@ function createChannel() {
 }
 
 const maya = { name: 'Maya', onlineAt: '2999-01-01T00:00:00.000Z' };
-const events = { countdown: vi.fn(), cancelled: vi.fn(), started: vi.fn() };
+const events = {
+  countdown: vi.fn(),
+  cancelled: vi.fn(),
+  left: vi.fn(),
+  started: vi.fn(),
+};
 
 // Joins as the first player, who hosts, so the test plays the part of the guest.
 async function joinAsHost() {
   const { realtime } = await import('./realtime');
   realtime.on('countdownStarted', events.countdown);
   realtime.on('countdownCancelled', events.cancelled);
+  realtime.on('opponentLeft', events.left);
   realtime.on('gameStarted', events.started);
   const server = createChannel();
   fake.createClient.mockReturnValue({
@@ -133,7 +139,7 @@ describe('realtime', () => {
     room.startCountdown();
     room.setPlayers([room.ankur]);
 
-    expect(events.cancelled).toHaveBeenCalledTimes(1);
+    expect(events.left).toHaveBeenCalledTimes(1);
     vi.advanceTimersByTime(10_000);
     expect(events.started).not.toHaveBeenCalled();
   });
@@ -145,7 +151,7 @@ describe('realtime', () => {
     vi.advanceTimersByTime(1000);
     room.setPlayers([room.ankur]);
 
-    expect(events.cancelled).toHaveBeenCalledTimes(1);
+    expect(events.left).toHaveBeenCalledTimes(1);
   });
 
   it('should keep a running game when the opponent drops and comes back', async () => {
@@ -156,6 +162,7 @@ describe('realtime', () => {
     room.setPlayers([room.ankur]);
     room.setPlayers([room.ankur, maya]);
 
+    expect(events.left).not.toHaveBeenCalled();
     expect(events.cancelled).not.toHaveBeenCalled();
     expect(events.countdown).toHaveBeenCalledTimes(1);
   });
@@ -169,6 +176,7 @@ describe('realtime', () => {
       maya,
     ]);
 
+    expect(events.left).not.toHaveBeenCalled();
     expect(events.cancelled).not.toHaveBeenCalled();
   });
 
