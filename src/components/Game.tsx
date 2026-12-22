@@ -54,8 +54,14 @@ function Game({
           break;
       }
     };
+    const clearLastGame = () => {
+      setScore(50);
+      setWinner(null);
+    };
+    realtime.on('countdownStarted', clearLastGame);
     realtime.on('message', messageListener);
     return () => {
+      realtime.off('countdownStarted', clearLastGame);
       realtime.off('message', messageListener);
     };
   }, [realtime, tickOpponent, reset]);

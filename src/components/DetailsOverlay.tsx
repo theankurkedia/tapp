@@ -1,6 +1,7 @@
 import React from 'react';
 import { RealtimeContext } from '../context';
-import { GameDataType, UserType } from '../types';
+import { MatchPayload } from '../realtime';
+import { GameDataType } from '../types';
 import { getInitialRoom, getUser } from '../utils';
 import LoginForm from './LoginForm';
 import Waiting from './Waiting';
@@ -24,33 +25,41 @@ function DetailsOverlay({
   const screenRef = React.useRef<HTMLElement>(null);
   const [localUser, setLocalUser] = React.useState(getUser);
   const [opponentUser, setOpponentUser] = React.useState<string>();
+  const [startsAt, setStartsAt] = React.useState(0);
   const [room, setRoom] = React.useState(getInitialRoom);
 
-  const gameListener = React.useCallback(
-    (data: { users: Array<UserType>; room: string }) => {
-      const otherUser: { name: string; room: string } = data.users.filter(
-        (usr) => usr.name !== localUser
-      )[0];
-      setOpponentUser(otherUser?.name || 'Opponent');
-      setTimeout(() => {
-        setGameData({
-          ...data,
-          localUser,
-          opponentUser: otherUser?.name || 'Opponent',
-        });
-      }, 5000);
-    },
-    [localUser, setGameData]
-  );
-
   React.useEffect(() => {
-    realtime.on('startGame', gameListener);
-    return () => {
-      realtime.off('startGame', gameListener);
-    };
-  }, [realtime, gameListener]);
+    const getOpponent = (users: MatchPayload['users']) =>
+      users.find((usr) => usr.name !== localUser)?.name || 'Opponent';
 
-  // Only on logout: 'startGame' can fire just before loggedIn becomes true.
+    const showCountdown = (data: MatchPayload & { startsAt: number }) => {
+      setGameData({});
+      setStartsAt(data.startsAt);
+      setOpponentUser(getOpponent(data.users));
+    };
+    const showWaiting = () => {
+      setGameData({});
+      setOpponentUser(undefined);
+    };
+    const showGame = (data: MatchPayload) => {
+      setGameData({
+        ...data,
+        localUser,
+        opponentUser: getOpponent(data.users),
+      });
+    };
+
+    realtime.on('countdownStarted', showCountdown);
+    realtime.on('countdownCancelled', showWaiting);
+    realtime.on('gameStarted', showGame);
+    return () => {
+      realtime.off('countdownStarted', showCountdown);
+      realtime.off('countdownCancelled', showWaiting);
+      realtime.off('gameStarted', showGame);
+    };
+  }, [realtime, localUser, setGameData]);
+
+  // Only on logout: 'countdownStarted' can fire just before loggedIn becomes true.
   React.useEffect(() => {
     if (!loggedIn) setOpponentUser(undefined);
   }, [loggedIn]);
@@ -68,6 +77,7 @@ function DetailsOverlay({
           room={room}
           localUser={localUser}
           opponentUser={opponentUser}
+          startsAt={startsAt}
         />
       ) : (
         <LoginForm

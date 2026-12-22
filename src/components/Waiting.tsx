@@ -1,9 +1,10 @@
 import React from 'react';
 import { Check, Copy, Loader, Share } from 'lucide-react';
+import { COUNTDOWN_MS } from '../startSync';
 import { getShareUrl } from '../utils';
 import Header from './Header';
 
-const COUNTDOWN_SECONDS = 5;
+const COUNTDOWN_SECONDS = COUNTDOWN_MS / 1000;
 const COPIED_MS = 1500;
 
 function RoomActions({ room }: { room: string }) {
@@ -180,20 +181,29 @@ function Waiting({
   room,
   localUser = '',
   opponentUser,
+  startsAt,
 }: {
   room: string;
   localUser?: string;
   opponentUser?: string;
+  startsAt: number;
 }) {
   const [secondsLeft, setSecondsLeft] = React.useState(COUNTDOWN_SECONDS);
 
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     if (!opponentUser) return;
-    const interval = setInterval(() => {
-      setSecondsLeft((prevState) => Math.max(1, prevState - 1));
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [opponentUser]);
+    let timeout: ReturnType<typeof setTimeout>;
+    const tick = () => {
+      const remaining = startsAt - performance.now();
+      const seconds = Math.ceil(remaining / 1000);
+      setSecondsLeft(Math.min(COUNTDOWN_SECONDS, Math.max(1, seconds)));
+      if (seconds > 1) {
+        timeout = setTimeout(tick, remaining - (seconds - 1) * 1000);
+      }
+    };
+    tick();
+    return () => clearTimeout(timeout);
+  }, [opponentUser, startsAt]);
 
   return (
     <>

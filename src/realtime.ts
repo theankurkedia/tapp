@@ -3,13 +3,17 @@ import {
   RealtimeChannel,
   SupabaseClient,
 } from '@supabase/supabase-js';
+import { createStartSync, StartSync, SyncMessage } from './startSync';
 import { UserType } from './types';
 
 export type MessageType = 'scoreUpdated' | 'announceWinner' | 'resetGame';
-export type StartGamePayload = { users: Array<UserType>; room: string };
+export type MatchPayload = { users: Array<UserType>; room: string };
 
 type RealtimeEvents = {
-  startGame: StartGamePayload;
+  // startsAt is on this device's performance.now() clock.
+  countdownStarted: MatchPayload & { startsAt: number };
+  countdownCancelled: null;
+  gameStarted: MatchPayload;
   message: { type: MessageType };
 };
 type Listener<E extends keyof RealtimeEvents> = (
@@ -17,6 +21,8 @@ type Listener<E extends keyof RealtimeEvents> = (
 ) => void;
 type PresencePayload = { name: string; onlineAt: string };
 type JoinResult = { error?: string };
+type Player = { name: string; onlineAt: string };
+type Match = { id: string; players: Player[]; sync: StartSync };
 
 const MAX_PLAYERS = 2;
 const JOIN_TIMEOUT_MS = 10_000;
@@ -28,11 +34,14 @@ const MESSAGE_TYPES: ReadonlyArray<string> = [
 
 let client: SupabaseClient | null = null;
 let channel: RealtimeChannel | null = null;
+let match: Match | null = null;
 let pendingSend: Promise<void> = Promise.resolve();
 let leaving: Promise<void> = Promise.resolve();
 
 const listeners: { [E in keyof RealtimeEvents]: Set<Listener<E>> } = {
-  startGame: new Set(),
+  countdownStarted: new Set(),
+  countdownCancelled: new Set(),
+  gameStarted: new Set(),
   message: new Set(),
 };
 
@@ -83,6 +92,27 @@ function toMessageType(payload: unknown): MessageType | null {
     : null;
 }
 
+function toSyncMessage(payload: unknown, matchId: string): SyncMessage | null {
+  const { matchId: id, sync } = (payload ?? {}) as {
+    matchId?: unknown;
+    sync?: SyncMessage;
+  };
+  return id === matchId && typeof sync?.step === 'string' ? sync : null;
+}
+
+function isPageVisible() {
+  return document.visibilityState === 'visible';
+}
+
+function endMatch() {
+  match?.sync.stop();
+  match = null;
+}
+
+document.addEventListener('visibilitychange', () =>
+  match?.sync.visibilityChanged()
+);
+
 function isSameName(a: string, b: string) {
   return a.trim().toLowerCase() === b.trim().toLowerCase();
 }
@@ -104,6 +134,7 @@ function leaveRoom(): Promise<void> {
   const ch = channel;
   if (ch && client) {
     channel = null;
+    endMatch();
     leaving = removeAfterPendingSend(client, ch);
   }
   return leaving;
@@ -120,7 +151,8 @@ async function joinRoom(name: string, room: string): Promise<JoinResult> {
     return { error: (err as Error).message };
   }
 
-  const ch = supabase.channel(`room:${room}`, {
+  // Versioned: clients that start on their own timer must not be paired with these.
+  const ch = supabase.channel(`room-v2:${room}`, {
     config: { presence: { key: name } },
   });
   channel = ch;
@@ -128,7 +160,6 @@ async function joinRoom(name: string, room: string): Promise<JoinResult> {
   return new Promise<JoinResult>((resolve) => {
     let phase: 'checking' | 'tracking' | 'joined' = 'checking';
     let settled = false;
-    let started = false;
     let ownOnlineAt = '';
 
     const settle = (result: JoinResult) => {
@@ -141,7 +172,10 @@ async function joinRoom(name: string, room: string): Promise<JoinResult> {
     const fail = (error: string) => {
       if (settled) return;
       settle({ error });
-      if (channel === ch) channel = null;
+      if (channel === ch) {
+        channel = null;
+        endMatch();
+      }
       void supabase.removeChannel(ch);
     };
 
@@ -150,7 +184,56 @@ async function joinRoom(name: string, room: string): Promise<JoinResult> {
       JOIN_TIMEOUT_MS
     );
 
+    const startMatch = (players: Player[]) => {
+      const id = players.map((p) => `${p.name}@${p.onlineAt}`).join('|');
+      const payload: MatchPayload = {
+        room,
+        users: players.map((p) => ({ id: p.name, name: p.name, room })),
+      };
+      const sync = createStartSync({
+        isHost: players[0].name === name,
+        isVisible: isPageVisible,
+        send: (message) => {
+          // While disconnected, send() falls back to HTTP: the peer would hear us but we
+          // could not hear it. Only an abort is still useful then.
+          if (ch.state !== 'joined' && message.step !== 'abort') return;
+          void broadcast(ch, { matchId: id, sync: message });
+        },
+        onCountdown: (startsAt) =>
+          emit('countdownStarted', { ...payload, startsAt }),
+        onStart: () => emit('gameStarted', payload),
+        onCancel: () => emit('countdownCancelled', null),
+      });
+      match = { id, players, sync };
+    };
+
+    const updateMatch = (players: Player[]) => {
+      if (match) {
+        const isIntact = match.players.every((member) =>
+          players.some(
+            (p) => p.name === member.name && p.onlineAt === member.onlineAt
+          )
+        );
+        if (isIntact) return;
+        // A running game outlives a dropped connection; a countdown or a game that has
+        // only just begun does not, as the peer may never have started.
+        if (!match.sync.isUnderway()) {
+          endMatch();
+          emit('countdownCancelled', null);
+        }
+      }
+      const pairing = players.slice(0, MAX_PLAYERS);
+      if (
+        pairing.length === MAX_PLAYERS &&
+        pairing.some((p) => p.name === name)
+      ) {
+        endMatch();
+        startMatch(pairing);
+      }
+    };
+
     const handleSync = () => {
+      if (channel !== ch) return;
       const players = getPlayers(ch);
 
       if (phase === 'checking') {
@@ -189,25 +272,26 @@ async function joinRoom(name: string, room: string): Promise<JoinResult> {
         settle({});
       }
 
-      const pairing = players.slice(0, MAX_PLAYERS);
-      if (pairing.length < MAX_PLAYERS) {
-        started = false;
-      } else if (!started) {
-        started = true;
-        emit('startGame', {
-          room,
-          users: pairing.map((p) => ({ id: p.name, name: p.name, room })),
-        });
-      }
+      updateMatch(players);
     };
 
     ch.on('presence', { event: 'sync' }, handleSync)
       .on('broadcast', { event: 'message' }, ({ payload }) => {
+        if (channel !== ch) return;
+        const sync = match && toSyncMessage(payload, match.id);
+        if (sync) match?.sync.receive(sync);
         const type = toMessageType(payload);
         if (type) emit('message', { type });
       })
       .subscribe((status, err) => {
-        if (status === 'SUBSCRIBED') return;
+        if (status === 'SUBSCRIBED') {
+          // Presence is lost when the connection drops. Keeping the original time
+          // identifies this as the same player, so a running game carries on.
+          if (phase === 'joined' && channel === ch) {
+            void ch.track({ name, onlineAt: ownOnlineAt });
+          }
+          return;
+        }
         if (phase !== 'joined') {
           fail(err?.message ?? `Could not join room (${status})`);
         } else if (status !== 'CLOSED') {
@@ -217,17 +301,19 @@ async function joinRoom(name: string, room: string): Promise<JoinResult> {
   });
 }
 
-function send(type: MessageType) {
-  const ch = channel;
-  if (!ch) return;
-  pendingSend = ch
-    .send({ type: 'broadcast', event: 'message', payload: { type } })
+function broadcast(ch: RealtimeChannel, payload: object): Promise<void> {
+  return ch
+    .send({ type: 'broadcast', event: 'message', payload })
     .then((res) => {
-      if (res !== 'ok') console.error(`Failed to send ${type}: ${res}`);
+      if (res !== 'ok') console.error('Failed to send', payload, res);
     })
     .catch((err: unknown) => {
-      console.error(`Failed to send ${type}`, err);
+      console.error('Failed to send', payload, err);
     });
+}
+
+function send(type: MessageType) {
+  if (channel) pendingSend = broadcast(channel, { type });
 }
 
 export const realtime = { joinRoom, leaveRoom, send, on, off };

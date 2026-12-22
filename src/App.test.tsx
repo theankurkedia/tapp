@@ -5,7 +5,9 @@ type Callback = (payload: unknown) => void;
 
 const { realtime, emit } = vi.hoisted(() => {
   const listeners: Record<string, Set<(payload: unknown) => void>> = {
-    startGame: new Set(),
+    countdownStarted: new Set(),
+    countdownCancelled: new Set(),
+    gameStarted: new Set(),
     message: new Set(),
   };
   return {
@@ -38,16 +40,20 @@ async function join() {
   });
 }
 
-function opponentJoins() {
+const match = {
+  room: '4821',
+  users: ['Ankur', 'Maya'].map((name) => ({ id: name, name, room: '4821' })),
+};
+
+function startCountdown() {
   act(() => {
-    emit('startGame', {
-      room: '4821',
-      users: ['Ankur', 'Maya'].map((name) => ({
-        id: name,
-        name,
-        room: '4821',
-      })),
-    });
+    emit('countdownStarted', { ...match, startsAt: performance.now() + 5000 });
+  });
+}
+
+function startPlaying() {
+  act(() => {
+    emit('gameStarted', match);
   });
 }
 
@@ -60,8 +66,8 @@ function advance(ms: number) {
 async function startGame() {
   render(<App />);
   await join();
-  opponentJoins();
-  advance(5000);
+  startCountdown();
+  startPlaying();
 }
 
 function receive(type: string) {
@@ -80,7 +86,7 @@ function tap(init: MouseEventInit & { pointerType?: string } = {}) {
 
 beforeEach(() => {
   vi.useFakeTimers({
-    toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
+    toFake: ['setTimeout', 'clearTimeout', 'performance'],
   });
   localStorage.clear();
   window.history.replaceState({}, '', '/');
@@ -186,17 +192,19 @@ describe('Waiting', () => {
     );
   });
 
-  it('should count down and then start the game when the opponent joins', async () => {
+  it('should count down but only start when both players are confirmed ready', async () => {
     render(<App />);
     await join();
     expect(screen.getByText('Waiting for your opponent…')).toBeInTheDocument();
 
-    opponentJoins();
+    startCountdown();
     expect(screen.getByText('Maya joined room 4821.')).toBeInTheDocument();
     expect(screen.getByText('Starts in 5')).toBeInTheDocument();
     advance(2000);
     expect(screen.getByText('Starts in 3')).toBeInTheDocument();
     advance(3000);
+    expect(screen.queryByRole('button', { name: 'Tap your half' })).toBeNull();
+    startPlaying();
 
     expect(screen.queryByText('Maya joined room 4821.')).toBeNull();
     expect(
@@ -204,14 +212,11 @@ describe('Waiting', () => {
     ).toBeInTheDocument();
   });
 
-  it('should show the countdown when startGame fires before the join resolves', async () => {
+  it('should show the countdown when it starts before the join resolves', async () => {
     realtime.joinRoom.mockImplementation(async () => {
-      emit('startGame', {
-        room: '4821',
-        users: [
-          { id: 'Maya', name: 'Maya', room: '4821' },
-          { id: 'Ankur', name: 'Ankur', room: '4821' },
-        ],
+      emit('countdownStarted', {
+        ...match,
+        startsAt: performance.now() + 5000,
       });
       return {};
     });
@@ -219,6 +224,29 @@ describe('Waiting', () => {
     await join();
 
     expect(screen.getByText('Maya joined room 4821.')).toBeInTheDocument();
+  });
+});
+
+describe('Restarting', () => {
+  it('should go back to Waiting when the countdown is cancelled', async () => {
+    render(<App />);
+    await join();
+    startCountdown();
+    act(() => emit('countdownCancelled', null));
+
+    expect(screen.getByText('Waiting for your opponent…')).toBeInTheDocument();
+  });
+
+  it('should reset the score to 50 when a new countdown starts mid-game', async () => {
+    await startGame();
+    tap();
+    startCountdown();
+    expect(screen.getByText('Starts in 5')).toBeInTheDocument();
+    startPlaying();
+
+    expect(
+      screen.getByText('50', { selector: '.readout-digits' })
+    ).toBeVisible();
   });
 });
 
