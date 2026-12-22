@@ -4,20 +4,20 @@ A fast-paced, real-time battle between two players. Each player taps their side 
 
 ## How to play
 
-1. Enter your name and a room ID, then hit **Join**.
-2. Share the room ID with your opponent so they can join the same room.
+1. Enter your name and a 4-digit room number, then hit **Join**.
+2. Share the room number with your opponent so they can join the same room. **Share code** sends a link that fills it in for them.
 3. Once both players are in, the game starts — tap as fast as you can to claim the screen.
 4. The screen is divided by color. Every tap pushes the boundary toward your opponent. Cover the full screen to win.
-5. After the match, either player can hit **Play again?** — both players go back to the join screen and can rejoin the room for a rematch.
+5. After the match, either player can hit **Play again** — both players go back to the join screen and can rejoin the room for a rematch.
 
 ## How it works
 
 Tapp is a frontend-only app (React + Vite). There is no game server: the two browsers talk to each other through [Supabase Realtime](https://supabase.com/docs/guides/realtime), and nothing about a game is stored in a database.
 
-- **Rooms.** Joining a room subscribes the browser to a Realtime channel named `room:<room ID>`. Supabase **Presence** tracks who is in that channel. A room holds two players, and a name can only be used once per room — a third player or a duplicate name is rejected with an error under the Join button.
-- **Starting.** When Presence shows two players in the room, both browsers start the game after a short countdown.
+- **Rooms.** Joining a room subscribes the browser to a Realtime channel named `room-v2:<room number>`. Supabase **Presence** tracks who is in that channel. A room holds two players, and a name can only be used once per room — a third player or a duplicate name is rejected with an error under the Join button.
+- **Starting.** When Presence shows two players in the room, the browsers measure the difference between their clocks, agree on one start time and count down to it. The game only starts if both confirm they are ready just before; if either one has left the page or lost connection, the countdown is cancelled for both. This lives in [`src/startSync.ts`](src/startSync.ts).
 - **Playing.** Each browser keeps its own score. A tap moves your boundary locally and sends a `scoreUpdated` **Broadcast** message, which moves the boundary the other way on your opponent's screen. The first player to fill the screen sends `announceWinner`.
-- **Rematch.** **Play again?** sends `resetGame` and leaves the room, which frees the name and the slot.
+- **Rematch.** **Play again** sends `resetGame` and leaves the room, which frees the name and the slot.
 
 All of this lives in [`src/realtime.ts`](src/realtime.ts); the components only call `joinRoom`, `send`, `on`/`off` and `leaveRoom`.
 

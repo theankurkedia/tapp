@@ -1,9 +1,8 @@
 import React from 'react';
 import { RealtimeContext } from '../context';
-import { GameDataType, UserType } from '../types';
-import { getUser } from '../utils';
-import Footer from './Footer';
-import Header from './Header';
+import { MatchPayload } from '../realtime';
+import { GameDataType } from '../types';
+import { getInitialRoom, getUser } from '../utils';
 import LoginForm from './LoginForm';
 import Waiting from './Waiting';
 
@@ -23,46 +22,76 @@ function DetailsOverlay({
   setLoggedIn: (val: boolean) => void;
 }) {
   const realtime = React.useContext(RealtimeContext);
-  const [localUser, setLocalUser] = React.useState(getUser());
+  const screenRef = React.useRef<HTMLElement>(null);
+  const [localUser, setLocalUser] = React.useState(getUser);
   const [opponentUser, setOpponentUser] = React.useState<string>();
-  const [room, setRoom] = React.useState<string>(
-    Math.floor(Math.random() * 10000).toString()
-  );
-
-  const gameListener = React.useCallback(
-    (data: { users: Array<UserType>; room: string }) => {
-      const otherUser: { name: string; room: string } = data.users.filter(
-        (usr) => usr.name !== localUser
-      )[0];
-      setOpponentUser(otherUser?.name || 'Opponent');
-      setTimeout(() => {
-        setGameData({
-          ...data,
-          localUser,
-          opponentUser: otherUser?.name || 'Opponent',
-        });
-      }, 5000);
-    },
-    [localUser, setGameData]
-  );
+  const [startsAt, setStartsAt] = React.useState<number>();
+  const [room, setRoom] = React.useState(getInitialRoom);
 
   React.useEffect(() => {
-    realtime.on('startGame', gameListener);
-    return () => {
-      realtime.off('startGame', gameListener);
+    const getOpponent = (users: MatchPayload['users']) =>
+      users.find((usr) => usr.name !== localUser)?.name || 'Opponent';
+
+    const showOpponent = (data: MatchPayload) => {
+      setOpponentUser(getOpponent(data.users));
     };
-  }, [realtime, gameListener]);
+    const showCountdown = (data: MatchPayload & { startsAt: number }) => {
+      setGameData({});
+      setStartsAt(data.startsAt);
+      setOpponentUser(getOpponent(data.users));
+    };
+    const showWaiting = () => {
+      setGameData({});
+      setStartsAt(undefined);
+    };
+    const showEmptyRoom = () => {
+      showWaiting();
+      setOpponentUser(undefined);
+    };
+    const showGame = (data: MatchPayload) => {
+      setGameData({
+        ...data,
+        localUser,
+        opponentUser: getOpponent(data.users),
+      });
+    };
+
+    realtime.on('opponentJoined', showOpponent);
+    realtime.on('opponentLeft', showEmptyRoom);
+    realtime.on('countdownStarted', showCountdown);
+    realtime.on('countdownCancelled', showWaiting);
+    realtime.on('gameStarted', showGame);
+    return () => {
+      realtime.off('opponentJoined', showOpponent);
+      realtime.off('opponentLeft', showEmptyRoom);
+      realtime.off('countdownStarted', showCountdown);
+      realtime.off('countdownCancelled', showWaiting);
+      realtime.off('gameStarted', showGame);
+    };
+  }, [realtime, localUser, setGameData]);
+
+  // Only on logout: 'opponentJoined' can fire just before loggedIn becomes true.
+  React.useEffect(() => {
+    if (loggedIn) return;
+    setOpponentUser(undefined);
+    setStartsAt(undefined);
+  }, [loggedIn]);
+
+  React.useLayoutEffect(() => {
+    if (screenRef.current) screenRef.current.scrollTop = 0;
+  }, [loggedIn, startsAt]);
+
+  if (!isOverlayVisible) return null;
 
   return (
-    <div
-      className='overlay'
-      style={{
-        visibility: !isOverlayVisible ? 'hidden' : undefined,
-      }}
-    >
-      <Header />
+    <main className='screen' ref={screenRef}>
       {loggedIn ? (
-        <Waiting room={room} opponentUser={opponentUser} />
+        <Waiting
+          room={room}
+          localUser={localUser}
+          opponentUser={opponentUser}
+          startsAt={startsAt}
+        />
       ) : (
         <LoginForm
           setLoggedIn={setLoggedIn}
@@ -72,8 +101,7 @@ function DetailsOverlay({
           setRoom={setRoom}
         />
       )}
-      <Footer />
-    </div>
+    </main>
   );
 }
 
