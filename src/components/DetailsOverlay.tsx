@@ -1,9 +1,7 @@
 import React from 'react';
 import { RealtimeContext } from '../context';
 import { GameDataType, UserType } from '../types';
-import { getUser } from '../utils';
-import Footer from './Footer';
-import Header from './Header';
+import { getInitialRoom, getUser } from '../utils';
 import LoginForm from './LoginForm';
 import Waiting from './Waiting';
 
@@ -23,11 +21,10 @@ function DetailsOverlay({
   setLoggedIn: (val: boolean) => void;
 }) {
   const realtime = React.useContext(RealtimeContext);
-  const [localUser, setLocalUser] = React.useState(getUser());
+  const screenRef = React.useRef<HTMLElement>(null);
+  const [localUser, setLocalUser] = React.useState(getUser);
   const [opponentUser, setOpponentUser] = React.useState<string>();
-  const [room, setRoom] = React.useState<string>(
-    Math.floor(Math.random() * 10000).toString()
-  );
+  const [room, setRoom] = React.useState(getInitialRoom);
 
   const gameListener = React.useCallback(
     (data: { users: Array<UserType>; room: string }) => {
@@ -53,16 +50,25 @@ function DetailsOverlay({
     };
   }, [realtime, gameListener]);
 
+  // Only on logout: 'startGame' can fire just before loggedIn becomes true.
+  React.useEffect(() => {
+    if (!loggedIn) setOpponentUser(undefined);
+  }, [loggedIn]);
+
+  React.useLayoutEffect(() => {
+    if (screenRef.current) screenRef.current.scrollTop = 0;
+  }, [loggedIn, opponentUser]);
+
+  if (!isOverlayVisible) return null;
+
   return (
-    <div
-      className='overlay'
-      style={{
-        visibility: !isOverlayVisible ? 'hidden' : undefined,
-      }}
-    >
-      <Header />
+    <main className='screen' ref={screenRef}>
       {loggedIn ? (
-        <Waiting room={room} opponentUser={opponentUser} />
+        <Waiting
+          room={room}
+          localUser={localUser}
+          opponentUser={opponentUser}
+        />
       ) : (
         <LoginForm
           setLoggedIn={setLoggedIn}
@@ -72,8 +78,7 @@ function DetailsOverlay({
           setRoom={setRoom}
         />
       )}
-      <Footer />
-    </div>
+    </main>
   );
 }
 

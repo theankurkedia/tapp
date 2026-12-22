@@ -3,6 +3,7 @@ export { default as DetailsOverlay } from './DetailsOverlay';
 export { default as Footer } from './Footer';
 export { default as Game } from './Game';
 export { default as Header } from './Header';
+export { default as InfoSheet } from './InfoSheet';
 export { default as InputField } from './InputField';
 export { default as LoginForm } from './LoginForm';
 export { default as Result } from './Result';

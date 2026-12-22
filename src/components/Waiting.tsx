@@ -1,40 +1,216 @@
 import React from 'react';
+import { Check, Copy, Loader, Share } from 'lucide-react';
+import { getShareUrl } from '../utils';
+import Header from './Header';
+
+const COUNTDOWN_SECONDS = 5;
+const COPIED_MS = 1500;
+
+function RoomActions({ room }: { room: string }) {
+  const [copied, setCopied] = React.useState(false);
+  const canShare = typeof navigator.share === 'function';
+  const canCopy = typeof navigator.clipboard?.writeText === 'function';
+
+  React.useEffect(() => {
+    if (!copied) return;
+    const timeout = setTimeout(() => setCopied(false), COPIED_MS);
+    return () => clearTimeout(timeout);
+  }, [copied]);
+
+  const shareRoom = async () => {
+    try {
+      await navigator.share({
+        title: 'Tapp',
+        text: `Join me on Tapp — room ${room}`,
+        url: getShareUrl(room),
+      });
+    } catch (err) {
+      const isCancelled = err instanceof Error && err.name === 'AbortError';
+      if (!isCancelled) console.error('Failed to share room', err);
+    }
+  };
+
+  const copyRoom = async () => {
+    try {
+      await navigator.clipboard.writeText(room);
+      setCopied(true);
+    } catch (err) {
+      console.error('Failed to copy room', err);
+    }
+  };
+
+  const CopyIcon = copied ? Check : Copy;
+
+  return (
+    <div className='actions'>
+      {canShare && (
+        <button type='button' className='btn' onClick={shareRoom}>
+          <Share size={18} />
+          Share code
+        </button>
+      )}
+      {canCopy && (
+        <button
+          type='button'
+          className={canShare ? 'btn btn-icon' : 'btn'}
+          aria-label='Copy code'
+          onClick={copyRoom}
+        >
+          <CopyIcon size={canShare ? 20 : 18} />
+          {!canShare && 'Copy code'}
+        </button>
+      )}
+      <span className='sr-only' aria-live='polite'>
+        {copied ? 'Copied' : ''}
+      </span>
+    </div>
+  );
+}
+
+function Lobby({ room, localUser }: { room: string; localUser: string }) {
+  return (
+    <>
+      <section className='field half half-empty'>
+        <div className='column'>
+          <Header />
+          <div className='room-code'>
+            <h1 className='label'>Room number</h1>
+            <p className='readout'>
+              <span className='readout-digits'>{room}</span>
+            </p>
+            <p className='room-status'>
+              <Loader size={16} className='spin' />
+              Waiting for your opponent…
+            </p>
+          </div>
+          <p className='label half-label'>{`Opponent's half · Empty`}</p>
+        </div>
+      </section>
+      <section className='field field-local half'>
+        <div className='boundary boundary-ice' />
+        <div className='column'>
+          <ul className='roster'>
+            <li className='row'>
+              <span className='label'>You</span>
+              <span className='player'>
+                <span className='dot dot-local' />
+                <span className='player-name'>{localUser}</span>
+              </span>
+            </li>
+            <li className='row'>
+              <span className='label'>Opponent</span>
+              <span className='player roster-empty'>
+                <span className='dot dot-empty' />
+                Not joined yet
+              </span>
+            </li>
+          </ul>
+          <p className='note'>The 5-second countdown starts when they join.</p>
+          <RoomActions room={room} />
+        </div>
+      </section>
+    </>
+  );
+}
+
+function Countdown({
+  room,
+  localUser,
+  opponentUser,
+  secondsLeft,
+}: {
+  room: string;
+  localUser: string;
+  opponentUser: string;
+  secondsLeft: number;
+}) {
+  return (
+    <>
+      <section className='field field-opponent half countdown'>
+        <div className='column'>
+          <div className='countdown-head'>
+            <p className='label player'>
+              <span className='dot dot-opponent' />
+              <span className='player-name'>{`${opponentUser} · Opponent`}</span>
+            </p>
+            <h1 className='subheadline'>
+              {`${opponentUser} joined room ${room}.`}
+            </h1>
+          </div>
+        </div>
+      </section>
+      <section className='field field-local half countdown'>
+        <div className='boundary boundary-broken' />
+        <div className='column'>
+          <p className='countdown-hint'>
+            Get your thumb ready. Tap only your half.
+          </p>
+          <div className='pips' aria-hidden='true'>
+            {Array.from({ length: COUNTDOWN_SECONDS }, (_, index) => (
+              <span
+                key={index}
+                className={
+                  index >= COUNTDOWN_SECONDS - secondsLeft
+                    ? 'pip pip-lit'
+                    : 'pip'
+                }
+              />
+            ))}
+          </div>
+          <div className='countdown-foot label'>
+            <span className='player'>
+              <span className='dot dot-local' />
+              <span className='player-name'>{`${localUser} · You`}</span>
+            </span>
+            <span>50 / 50</span>
+          </div>
+        </div>
+      </section>
+      <div className='countdown countdown-center' aria-hidden='true'>
+        <span className='label'>Starts in</span>
+        <span key={secondsLeft} className='countdown-digit'>
+          {secondsLeft}
+        </span>
+      </div>
+    </>
+  );
+}
 
 function Waiting({
   room,
+  localUser = '',
   opponentUser,
 }: {
   room: string;
+  localUser?: string;
   opponentUser?: string;
 }) {
-  const [timer, setTimer] = React.useState<number>(5);
+  const [secondsLeft, setSecondsLeft] = React.useState(COUNTDOWN_SECONDS);
 
   React.useEffect(() => {
-    let interval: ReturnType<typeof setInterval>;
-    if (opponentUser) {
-      interval = setInterval(() => {
-        setTimer((prevState) => prevState - 1);
-      }, 1000);
-    }
-    return () => {
-      clearInterval(interval);
-    };
+    if (!opponentUser) return;
+    const interval = setInterval(() => {
+      setSecondsLeft((prevState) => Math.max(1, prevState - 1));
+    }, 1000);
+    return () => clearInterval(interval);
   }, [opponentUser]);
 
   return (
-    <div className='login_wrapper glassmorphed'>
+    <>
+      <p className='sr-only' aria-live='polite'>
+        {opponentUser ? `Starts in ${secondsLeft}` : ''}
+      </p>
       {opponentUser ? (
-        <>
-          <div className='waiting-display'>{opponentUser} joined.</div>
-          <div>{`Game begins in ${timer}...`}</div>
-        </>
+        <Countdown
+          room={room}
+          localUser={localUser}
+          opponentUser={opponentUser}
+          secondsLeft={secondsLeft}
+        />
       ) : (
-        <>
-          <div className='waiting-display'>{`Your room id is: ${room}`}</div>
-          <div>Waiting for the other user to join.</div>
-        </>
+        <Lobby room={room} localUser={localUser} />
       )}
-    </div>
+    </>
   );
 }
 

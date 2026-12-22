@@ -21,6 +21,27 @@ export default defineConfig({
               },
             },
           },
+          {
+            urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
+            handler: 'StaleWhileRevalidate',
+            options: {
+              cacheName: 'google-fonts-stylesheets',
+            },
+          },
+          {
+            urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'google-fonts-webfonts',
+              cacheableResponse: {
+                statuses: [0, 200],
+              },
+              expiration: {
+                maxEntries: 20,
+                maxAgeSeconds: 60 * 60 * 24 * 365,
+              },
+            },
+          },
         ],
       },
       manifest: {
@@ -45,8 +66,8 @@ export default defineConfig({
         ],
         start_url: '.',
         display: 'fullscreen',
-        theme_color: '#000000',
-        background_color: '#ffffff',
+        theme_color: '#070908',
+        background_color: '#070908',
       },
     }),
   ],

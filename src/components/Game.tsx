@@ -2,9 +2,10 @@ import React from 'react';
 import { RealtimeContext } from '../context';
 import { MessageType } from '../realtime';
 import { GameDataType } from '../types';
-import { COLORS } from '../constants';
 import Result from './Result';
 import ColorBlock from './ColorBlock';
+
+const RULER_TICKS = [10, 20, 30, 40, 50, 60, 70, 80, 90];
 
 function Game({
   gameData,
@@ -59,25 +60,46 @@ function Game({
     };
   }, [realtime, tickOpponent, reset]);
 
+  const { room, localUser = '', opponentUser = 'Opponent' } = gameData;
+  // Late messages can push the raw score below zero, which is not a valid height.
+  const localPercent = Math.max(0, score);
+
   return (
     <div className='game'>
-      {winner ? (
-        <Result reset={reset} winner={winner} />
-      ) : (
+      <p className='sr-only' aria-live='polite'>
+        {room && winner ? `You ${winner === 'local' ? 'won' : 'lost'}!` : ''}
+      </p>
+      {room && winner && (
+        <Result
+          reset={reset}
+          winner={winner}
+          room={room}
+          localUser={localUser}
+          opponentUser={opponentUser}
+        />
+      )}
+      {room && !winner && (
         <>
           <ColorBlock
-            height={100 - score}
-            color={COLORS.opponent}
-            username={gameData.opponentUser}
-            alignment='top'
+            side='opponent'
+            percent={100 - localPercent}
+            username={opponentUser}
           />
           <ColorBlock
-            height={score}
-            color={COLORS.local}
-            username={gameData.localUser}
-            alignment='bottom'
-            onClick={tickLocal}
+            side='local'
+            percent={localPercent}
+            username={localUser}
+            onTap={tickLocal}
           />
+          <div className='ruler' aria-hidden='true'>
+            {RULER_TICKS.map((tick) => (
+              <span
+                key={tick}
+                className={tick === 50 ? 'tick tick-mid' : 'tick'}
+                style={{ top: `${tick}%` }}
+              />
+            ))}
+          </div>
         </>
       )}
     </div>
