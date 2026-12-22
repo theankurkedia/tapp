@@ -137,6 +137,18 @@ describe('Join', () => {
     expect(roomInput()).not.toHaveAttribute('readonly');
   });
 
+  it('should replace the room in the URL only when joining succeeds', async () => {
+    window.history.replaceState({}, '', '/?room=1111');
+    realtime.joinRoom.mockResolvedValueOnce({ error: 'Room is full' });
+    render(<App />);
+
+    await join();
+    expect(window.location.search).toBe('?room=1111');
+
+    await join();
+    expect(window.location.search).toBe('?room=4821');
+  });
+
   it('should prefill the room without joining when the link has a valid room', () => {
     window.history.replaceState({}, '', '/?room=0421');
     render(<App />);

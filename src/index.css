@@ -253,7 +253,7 @@ svg {
 
 .headline {
   color: #f2f5f3;
-  font-size: 36px;
+  font-size: clamp(34px, calc(6.667vw + 10px), 36px);
   line-height: 1.1;
   letter-spacing: -0.6px;
 }
@@ -454,7 +454,7 @@ svg {
 
 .header-links {
   display: flex;
-  gap: 18px;
+  gap: clamp(12px, calc(20vw - 60px), 18px);
 }
 
 .header-link {
@@ -865,7 +865,7 @@ svg {
 }
 
 .live-readout {
-  padding-top: clamp(48px, calc(26cqh - 56px), 80px);
+  padding-top: clamp(12px, calc(26cqh - 56px), 80px);
 }
 
 .live-readout .label {
@@ -873,11 +873,18 @@ svg {
 }
 
 .live-readout .readout {
-  margin: 10px 0;
+  margin: clamp(4px, calc(6cqh - 14px), 10px) 0 8px;
+}
+
+/* Scales between a 180px field (56px digits) and a 300px one (120px digits). */
+.live-readout .readout-digits {
+  font-size: clamp(56px, calc(53.333cqh - 40px), 120px);
+  letter-spacing: -0.025em;
 }
 
 .live-readout .readout-unit {
   color: var(--you-dot);
+  font-size: clamp(24px, 13.333cqh, 40px);
 }
 
 .live-readout .body {
@@ -919,7 +926,11 @@ svg {
   justify-content: space-between;
   gap: 16px;
   margin-top: auto;
-  padding-bottom: 74px;
+  padding-bottom: clamp(
+    max(24px, calc(env(safe-area-inset-bottom, 0px) + 4px)),
+    calc(50cqh - 126px),
+    74px
+  );
   color: var(--you-ink);
 }
 
@@ -950,50 +961,13 @@ svg {
 }
 
 /* Fields drop detail in steps as they shrink, so text never meets the line or the footer. */
-@container field (max-height: 399.98px) {
-  .live-readout {
-    padding-top: 28px;
-  }
-
-  .live-readout .readout {
-    margin: 4px 0 8px;
-  }
-
-  .tap-foot {
-    padding-bottom: max(24px, calc(env(safe-area-inset-bottom, 0px) + 4px));
-  }
-}
-
 @container field (max-height: 299.98px) {
   .progress {
     display: none;
   }
 }
 
-@container field (max-height: 259.98px) {
-  .live-readout {
-    padding-top: 20px;
-  }
-
-  .live-readout .readout {
-    margin: 4px 0 6px;
-  }
-
-  .live-readout .readout-digits {
-    font-size: 56px;
-    letter-spacing: -1px;
-  }
-
-  .live-readout .readout-unit {
-    font-size: 24px;
-  }
-}
-
 @container field (max-height: 179.98px) {
-  .live-readout {
-    padding-top: 12px;
-  }
-
   .tap-foot {
     display: none;
   }
@@ -1104,16 +1078,6 @@ svg {
 .result .note {
   margin: clamp(8px, calc(var(--vh) * 10 - 52px), 32px) 0 20px;
   overflow-wrap: anywhere;
-}
-
-@media (max-width: 380px) {
-  .headline {
-    font-size: 34px;
-  }
-
-  .header-links {
-    gap: 12px;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

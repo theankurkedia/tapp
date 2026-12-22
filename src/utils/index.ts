@@ -31,6 +31,10 @@ function getShareUrl(room: string) {
   return `${window.location.origin}/?room=${room}`;
 }
 
+function saveRoomToUrl(room: string) {
+  window.history.replaceState(window.history.state, '', getShareUrl(room));
+}
+
 export {
   saveUser,
   getUser,
@@ -38,4 +42,5 @@ export {
   toRoomInput,
   getInitialRoom,
   getShareUrl,
+  saveRoomToUrl,
 };

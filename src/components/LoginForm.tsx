@@ -1,7 +1,7 @@
 import React from 'react';
 import { ArrowRight, CircleExclamationPoint } from 'lucide-react';
 import { RealtimeContext } from '../context';
-import { isValidRoom, saveUser, toRoomInput } from '../utils';
+import { isValidRoom, saveRoomToUrl, saveUser, toRoomInput } from '../utils';
 import Footer from './Footer';
 import Header from './Header';
 import InputField from './InputField';
@@ -61,6 +61,7 @@ function LoginForm({
     }
     setLoggedIn(true);
     saveUser(user);
+    saveRoomToUrl(room);
   };
 
   return (
